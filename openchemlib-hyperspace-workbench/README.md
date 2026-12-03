@@ -132,6 +132,27 @@ existing CLI `--help` and MCP preparation schemas remain authoritative.
 
 ## Query studio and bridges
 
+Advanced queries authored by Structurized MCP can be imported without translating
+their features: use `wb_query_create` with `format: "idcode"`, the exported
+`portable_query.idcode` as `structure`, `fragment: true`, and the current workspace
+`expectedRevision`. Structurized's `docs/QUERY_AUTHORING.md` documents the four
+authoring tools and the complete handoff. Session-local query IDs and atom refs
+do not cross server boundaries.
+
+For explicit stereo predicates, synthon candidate discovery uses a stereo-relaxed
+copy to avoid pruning valid products at cut stereocentres. Each assembled retained
+product is tested against the pinned original query; run scope text records the
+relaxation. Candidate family counts may therefore include stereoisomers rejected
+during expansion. The standard 2D assembler aligns connector vectors to preserve
+E/Z geometry when a connector is replaced.
+
+The opt-in `StructurizedQueryContractTest` consumes the fixture exported by
+Structurized's `QueryMcpToolsTest` via `-Dstructurized.queryContract=/absolute/path/query-contract.json`.
+It checks native example matching through the real workbench MCP adapter and
+compares all 18 query fixtures with full enumeration of 36 public synthetic tuples,
+including both tetrahedral and geometric isomers. The generated report is
+`target/structurized-query-contract-report.json`.
+
 OCL IDCode is the shared Java/JavaScript representation; depiction coordinates are
 stored separately. Import SMILES, SMARTS, IDCode or MOL, or draw using the native
 OCL JS canvas. Publishing creates an immutable revision. An unpublished drawing is

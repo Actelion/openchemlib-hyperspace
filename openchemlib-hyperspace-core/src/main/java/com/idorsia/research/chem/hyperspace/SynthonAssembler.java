@@ -123,6 +123,35 @@ public class SynthonAssembler {
         return assembled_pre;
     }
 
+    /** Place an incoming 2D synthon so the new bond follows both old connector
+     * vectors. Otherwise deleting a connector adjacent to a double bond can
+     * recompute E/Z from unrelated, overlapping input coordinates. A rigid
+     * rotation/translation preserves the incoming fragment's stereo geometry. */
+    private static void alignIncomingSynthon(StereoMolecule assembled, StereoMolecule incoming) {
+        assembled.ensureHelperArrays(Molecule.cHelperCIP);
+        incoming.ensureHelperArrays(Molecule.cHelperCIP);
+        for(int a=0;a<assembled.getAtoms();a++)if(assembled.getAtomZ(a)!=0)return;
+        for(int a=0;a<incoming.getAtoms();a++)if(incoming.getAtomZ(a)!=0)return;
+        for(int u1=0;u1<assembled.getAtoms();u1++) {
+            int label=assembled.getAtomicNo(u1);
+            if(label<92||label>=92+SynthonSpace.MAX_CONNECTORS||assembled.getConnAtoms(u1)!=1)continue;
+            for(int u2=0;u2<incoming.getAtoms();u2++) {
+                if(incoming.getAtomicNo(u2)!=label||incoming.getConnAtoms(u2)!=1)continue;
+                int a1=assembled.getConnAtom(u1,0),a2=incoming.getConnAtom(u2,0);
+                double dx=assembled.getAtomX(u1)-assembled.getAtomX(a1),dy=assembled.getAtomY(u1)-assembled.getAtomY(a1);
+                double ix=incoming.getAtomX(a2)-incoming.getAtomX(u2),iy=incoming.getAtomY(a2)-incoming.getAtomY(u2);
+                if(Math.hypot(dx,dy)<1e-8||Math.hypot(ix,iy)<1e-8)return;
+                double angle=Math.atan2(dy,dx)-Math.atan2(iy,ix),cos=Math.cos(angle),sin=Math.sin(angle);
+                double ox=incoming.getAtomX(u2),oy=incoming.getAtomY(u2),tx=assembled.getAtomX(a1),ty=assembled.getAtomY(a1);
+                for(int a=0;a<incoming.getAtoms();a++) {
+                    double x=incoming.getAtomX(a)-ox,y=incoming.getAtomY(a)-oy;
+                    incoming.setAtomX(a,tx+x*cos-y*sin);incoming.setAtomY(a,ty+x*sin+y*cos);
+                }
+                return;
+            }
+        }
+    }
+
     public static StereoMolecule assembleSynthons(List<StereoMolecule> m_parts) {
 
         if(logLevel_assemble>0) {
@@ -154,7 +183,9 @@ public class SynthonAssembler {
 
 //            m_parts.get(0).addFragment(m_parts.get(zi), 0, atom_map);
 //            m_parts.get(0).ensureHelperArrays(StereoMolecule.cHelperCIP);
-            assembled_pre.addFragment(m_parts.get(zi), 0, atom_map);
+            StereoMolecule incoming = new StereoMolecule(m_parts.get(zi));
+            alignIncomingSynthon(assembled_pre, incoming);
+            assembled_pre.addFragment(incoming, 0, atom_map);
             assembled_pre.ensureHelperArrays(StereoMolecule.cHelperCIP);
 
             if(logLevel_assemble>0) {

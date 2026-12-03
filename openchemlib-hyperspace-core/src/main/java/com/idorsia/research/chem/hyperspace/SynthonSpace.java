@@ -2697,7 +2697,6 @@ public class SynthonSpace implements Serializable {
         String ri = rxn;
         for(int fi : space.ffps_sorted_by_rxn_and_frag_BT.get(ri).keySet()) {
 
-            boolean found_hit_for_synthonset = false;
             FragType ft = new FragType(ri,fi);
 
             //BitSetTree bsti = this.ffps_sorted_by_rxn_and_frag_BT.get(ri).get(fi);
@@ -2729,18 +2728,15 @@ public class SynthonSpace implements Serializable {
                     sss.setMolecule(sm);
                     boolean test = sss.isFragmentInMolecule();
                     if(test) {
-                        found_hit_for_synthonset = true;
-                        System.out.println("Building Block Hit! -> Synthon Set "+ri+" : "+fi);
+                        // The caller aggregates these into a combinatorial family. Returning only
+                        // the first match silently loses other matching synthons (notably element
+                        // alternatives that live in different fingerprint buckets).
                         // create the full expanded hit..
                         Map<Integer, SynthonSpace.FragId> mapped_frag = new HashMap<>();
                         mapped_frag.put(fi,fid);
                         SynthonSpace.ExpandedHit hi = new SynthonSpace.ExpandedHit(ri,mapped_frag);
                         hits.add(hi);
-                        break;
                     }
-                }
-                if(found_hit_for_synthonset) {
-                    break;
                 }
             }
         }

@@ -36,6 +36,7 @@ public final class SubstructureService {
             synchronized(store) {
                 var run=results.create(expected,actor,"substructure",query,assetIds,options,
                         "Combinatorial family search with the engine's per-pattern candidate guard; at most "+options.familyLimit()+" retained families. Family counts can overlap and are not a deduplicated space total."
+                        +(hasStereoPredicates(molecule)?" Stereo predicates are relaxed during synthon candidate discovery because cutting a stereocentre can change its parity representation; concrete products are validated against the original stereo query after assembly.":"")
                         +(QueryChemistry.inspect(queryId,query.document()).bonds().stream().anyMatch(QueryChemistry.Bond::bridge)?" Bridge families are expanded-path candidates; concrete products are validated with OCL's original bridge query after assembly.":""));
                 return jobs.submit(store.snapshot().revision,actor,"substructure",run.id(),Map.of("runId",run.id(),"queryId",queryId,"assets",assetIds,"options",options),leases,
                         ctx->executeSearch(ctx,run,leases,options));
@@ -50,6 +51,7 @@ public final class SubstructureService {
             ctx.check();String asset=run.assetIds().get(assetIndex);SynthonSpace space=(SynthonSpace)leases.get(assetIndex).value();
             ctx.stage("Searching "+assets.get(asset).name());
             var molecule=QueryChemistry.parse(run.query().document());molecule.setFragment(true);
+            molecule=discoveryQuery(molecule);
             SubstructureSearchHelper.run_substructure_search_streaming_01_withBridgedBondsExpansion(space,new CachedDescriptorProvider(space.getDescriptorHandlerShortName()),molecule,
                     options.threads(),true,false,new SynthonSpace.CombinatorialHitReceiver(){
                         @Override public synchronized void addCombinatorialHits(List<SynthonSpace.CombinatorialHit> hits,List<SynthonSpace.SplitPatternWithConnectorProximityPruningStatistics> statistics) {
@@ -69,6 +71,21 @@ public final class SubstructureService {
         var diagnostics=Map.of("retainedFamilies",summaries.size(),"discoveredFamilies",discovered.get(),"familyLimitReached",truncated.get(),
                 "summedRepresentedCombinations",represented,"countsMayOverlap",true,"productsExpanded",0,"engineCandidateGuard",1000);
         results.complete(run.id(),List.of(),diagnostics);ctx.log("Retained "+summaries.size()+" families; expansion is an explicit bounded operation.");return diagnostics;
+    }
+    private static boolean hasStereoPredicates(StereoMolecule query) {
+        for(int a=0;a<query.getAtoms();a++)if((query.getAtomQueryFeatures(a)&Molecule.cAtomQFMatchStereo)!=0)return true;
+        for(int b=0;b<query.getBonds();b++)if((query.getBondQueryFeatures(b)&Molecule.cBondQFMatchStereo)!=0)return true;
+        return false;
+    }
+    /** Split synthons are candidate graphs: parity at a cut cannot safely prune the
+     * assembled product. Expansion always checks the pinned, unmodified query. */
+    private static StereoMolecule discoveryQuery(StereoMolecule query) {
+        if(!hasStereoPredicates(query))return query;
+        StereoMolecule candidate=new StereoMolecule(query);
+        for(int a=0;a<candidate.getAtoms();a++)candidate.setAtomQueryFeature(a,Molecule.cAtomQFMatchStereo,false);
+        for(int b=0;b<candidate.getBonds();b++)candidate.setBondQueryFeature(b,Molecule.cBondQFMatchStereo,false);
+        candidate.stripStereoInformation();candidate.ensureHelperArrays(Molecule.cHelperCIP);
+        return candidate;
     }
     private FamilyData family(String run,String asset,SynthonSpace.CombinatorialHit hit) {
         var entries=hit.hit_fragments.entrySet().stream().sorted(Comparator.comparingInt(e->e.getKey().frag)).toList();
